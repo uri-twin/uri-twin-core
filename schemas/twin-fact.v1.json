@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.uri-twin.dev/twin-fact/v1.json",
+  "title": "subactor.twin-fact/v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "twin_type",
+    "instance_id",
+    "uri",
+    "observed_at",
+    "freshness_ms",
+    "snapshot_hash",
+    "payload"
+  ],
+  "properties": {
+    "schema": {"const": "subactor.twin-fact/v1"},
+    "twin_type": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9.-]{1,63}$",
+      "description": "e.g. plesk.site.docroot, plesk.subscription, plesk.dns.authority"
+    },
+    "instance_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "description": "Stable panel/binding id — not a secret"
+    },
+    "uri": {
+      "type": "string",
+      "pattern": "^(plesk|dns)://",
+      "description": "Canonical query URI that produced this fact"
+    },
+    "observed_at": {"type": "string", "format": "date-time"},
+    "freshness_ms": {"type": "integer", "minimum": 0},
+    "snapshot_hash": {
+      "type": "string",
+      "pattern": "^sha256:[a-f0-9]{64}$"
+    },
+    "feature_flags": {
+      "type": "object",
+      "additionalProperties": {"type": "boolean"}
+    },
+    "payload": {
+      "type": "object",
+      "description": "Typed twin body; must not contain secrets"
+    },
+    "redacted": {
+      "type": "array",
+      "items": {"type": "string"},
+      "description": "Paths omitted from payload for safety"
+    }
+  }
+}
