@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
+  canonicalCapabilityEntry,
+  CANONICAL_ENTRY_KEYS,
   composeMap,
   defineCapability,
   EXECUTION_POLICY,
@@ -177,4 +179,119 @@ test("resolveIntent does not repeat a shared dependency across requirements", ()
 
 test("composeMap refuses to build without a baseline", () => {
   assert.throws(() => composeMap({baseline: {capabilities: []}, instanceId: "x"}), /map_baseline_required/);
+});
+
+test("composeMap selects a provider whose connector, route and environment binding are available", () => {
+  const multiProvider = {
+    twin_family: "demo",
+    version: "2",
+    capabilities: [defineCapability({
+      id: "dns.records.apply",
+      twinFamily: "demo",
+      effect: "command",
+      transport: "api",
+      providedBy: [
+        {
+          connector: "urirun-connector-plesk",
+          uri: "plesk://host/dns/command/reconcile",
+          requiresBindings: {dns_management_plane: "plesk"},
+        },
+        {
+          connector: "urirun-connector-namecheap-dns",
+          uri: "dns://host/records/command/apply",
+          requiresCredentials: ["namecheap-dns-api"],
+          requiresBindings: {dns_management_plane: "namecheap"},
+        },
+      ],
+    })],
+  };
+  const map = composeMap({
+    baseline: multiProvider,
+    credentials: ["namecheap-dns-api"],
+    instanceId: "panel-1",
+    observed: {
+      bindings: {dns_management_plane: "namecheap"},
+      connectors: ["urirun-connector-namecheap-dns"],
+      routes: ["dns://host/records/command/apply"],
+    },
+  });
+
+  const result = resolveIntent(map, {intent: "dns", requires: ["dns.records.apply"]});
+  assert.equal(result.resolved, true);
+  assert.equal(result.plan[0].connector, "urirun-connector-namecheap-dns");
+  assert.equal(result.plan[0].uri, "dns://host/records/command/apply");
+});
+
+test("composeMap rejects a reviewed provider when its route is not loaded", () => {
+  const value = baseline();
+  const map = composeMap({
+    baseline: value,
+    credentials: ALL_CREDENTIALS,
+    instanceId: "panel-1",
+    observed: {routes: ["demo://host/auth/query/probe"], feature_flags: {has_ssl_extension: true}},
+  });
+  const result = resolveIntent(map, {intent: "publish", requires: ["demo.publish"]});
+
+  assert.equal(result.resolved, false);
+  assert.equal(result.gap.kind, "route_unavailable");
+  assert.equal(result.gap.detail, "demo://host/site/command/publish");
+});
+
+test("canonicalCapabilityEntry pins a fixed key set regardless of what the entry carries", () => {
+  const entry = canonicalCapabilityEntry({
+    id: "demo.a", effect: "query", transport: "rest", risk: "R0",
+    execution_policy: "executable",
+    twin_family: "demo", summary: "prose that must not reach identity",
+    provided_by: [{connector: "c", uri: "demo://host/a/query/b"}],
+  });
+
+  assert.deepEqual(Object.keys(entry).sort(), [...CANONICAL_ENTRY_KEYS]);
+  assert.equal("summary" in entry, false);
+  assert.equal("twin_family" in entry, false);
+});
+
+test("canonicalCapabilityEntry sorts set-like fields so ordering cannot change identity", () => {
+  const left = canonicalCapabilityEntry({
+    id: "d", effect: "query", transport: "t", risk: "R0", execution_policy: "executable",
+    requires_credentials: ["b", "a"], requires_feature_flags: ["y", "x"],
+    blockers: [{kind: "credential_missing", detail: "b"}, {kind: "credential_missing", detail: "a"}],
+    provided_by: [],
+  });
+  const right = canonicalCapabilityEntry({
+    id: "d", effect: "query", transport: "t", risk: "R0", execution_policy: "executable",
+    requires_credentials: ["a", "b"], requires_feature_flags: ["x", "y"],
+    blockers: [{kind: "credential_missing", detail: "a"}, {kind: "credential_missing", detail: "b"}],
+    provided_by: [],
+  });
+
+  assert.deepEqual(left, right);
+});
+
+test("map_hash ignores prose but tracks the decision surface", () => {
+  const options = {
+    observed: {feature_flags: {has_ssl_extension: true}},
+    credentials: ALL_CREDENTIALS,
+    instanceId: "panel-1",
+  };
+  const reworded = baseline();
+  reworded.capabilities[0].summary = "completely different wording";
+
+  assert.equal(
+    composeMap({...options, baseline: baseline()}).map_hash,
+    composeMap({...options, baseline: reworded}).map_hash,
+  );
+  assert.notEqual(
+    composeMap({...options, baseline: baseline()}).map_hash,
+    composeMap({...options, baseline: baseline(), credentials: []}).map_hash,
+  );
+});
+
+test("map_hash is independent of the observation timestamp", () => {
+  const options = {baseline: baseline(), observed: {feature_flags: {has_ssl_extension: true}},
+    credentials: ALL_CREDENTIALS, instanceId: "panel-1"};
+
+  assert.equal(
+    composeMap({...options, observedAt: "2026-01-01T00:00:00.000Z"}).map_hash,
+    composeMap({...options, observedAt: "2026-07-29T00:00:00.000Z"}).map_hash,
+  );
 });

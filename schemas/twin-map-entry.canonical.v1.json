@@ -1,0 +1,89 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.uri-twin.dev/twin-map-entry.canonical/v1.json",
+  "title": "uri-twin.map-entry.canonical/v1",
+  "description": "Portable identity of one capability map entry. map_hash is sha256 over {capabilities:[<this shape>], resources:[...]} serialised with keys sorted at every level and no whitespace. Any runtime producing this shape computes the same hash. Fields carrying no decision are deliberately absent: twin_family lives in the map header, and summary is prose — rewording must not read as a changed map.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "blockers",
+    "effect",
+    "execution_policy",
+    "id",
+    "provided_by",
+    "requires_capabilities",
+    "requires_credentials",
+    "requires_feature_flags",
+    "risk",
+    "selected_provider",
+    "transport"
+  ],
+  "properties": {
+    "id": {"type": "string", "pattern": "^[a-z][a-z0-9.-]{1,95}$"},
+    "effect": {"enum": ["query", "command"]},
+    "transport": {"type": "string"},
+    "risk": {"type": "string"},
+    "execution_policy": {"enum": ["executable", "credential-missing", "discovery-only", "absent"]},
+    "requires_capabilities": {"$ref": "#/$defs/sortedNames"},
+    "requires_credentials": {"$ref": "#/$defs/sortedNames"},
+    "requires_feature_flags": {"$ref": "#/$defs/sortedNames"},
+    "provided_by": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["connector", "preconditions", "requires_bindings", "requires_credentials", "requires_feature_flags", "uri"],
+        "properties": {
+          "connector": {"type": "string"},
+          "uri": {"type": "string"},
+          "preconditions": {"$ref": "#/$defs/sortedNames"},
+          "requires_credentials": {"$ref": "#/$defs/sortedNames"},
+          "requires_feature_flags": {"$ref": "#/$defs/sortedNames"},
+          "requires_bindings": {"type": "object", "additionalProperties": {"type": "string"}}
+        }
+      }
+    },
+    "blockers": {
+      "type": "array",
+      "description": "Sorted by `${kind} ${detail}` for identity. The unsorted originals stay on the live entry, where first-reported order selects the gap.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["detail", "kind"],
+        "properties": {
+          "kind": {
+            "enum": [
+              "not_installed",
+              "feature_flag_off",
+              "no_reviewed_profile",
+              "credential_missing",
+              "dependency_unmet",
+              "connector_unavailable",
+              "route_unavailable",
+              "binding_mismatch"
+            ]
+          },
+          "detail": {"type": "string"}
+        }
+      }
+    },
+    "selected_provider": {
+      "oneOf": [
+        {"type": "null"},
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["connector", "uri"],
+          "properties": {"connector": {"type": "string"}, "uri": {"type": "string"}}
+        }
+      ]
+    }
+  },
+  "$defs": {
+    "sortedNames": {
+      "type": "array",
+      "items": {"type": "string"},
+      "description": "Lexicographically sorted; order must not affect identity."
+    }
+  }
+}
