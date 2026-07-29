@@ -237,6 +237,26 @@ test("composeMap rejects a reviewed provider when its route is not loaded", () =
   assert.equal(result.gap.detail, "demo://host/site/command/publish");
 });
 
+test("a refused twin fact blocks the command before it reaches a connector", () => {
+  const map = composeMap({
+    baseline: baseline(),
+    credentials: ALL_CREDENTIALS,
+    instanceId: "panel-1",
+    observed: {
+      feature_flags: {has_ssl_extension: true},
+      capabilities: {
+        "demo.publish": {state: "blocked", blockers: [{kind: "fact_refused", detail: "demo.docroot"}]},
+      },
+    },
+  });
+  const result = resolveIntent(map, {intent: "publish", requires: ["demo.publish"]});
+
+  assert.equal(result.resolved, false);
+  assert.equal(result.gap.execution_policy, EXECUTION_POLICY.PRECONDITION_BLOCKED);
+  assert.equal(result.gap.kind, "fact_refused");
+  assert.equal(result.gap.detail, "demo.docroot");
+});
+
 test("canonicalCapabilityEntry pins a fixed key set regardless of what the entry carries", () => {
   const entry = canonicalCapabilityEntry({
     id: "demo.a", effect: "query", transport: "rest", risk: "R0",
