@@ -4,6 +4,7 @@ import {assertQueryUri, buildTwinFact} from "../src/index.mjs";
 
 test("query URI accepted; command URI rejected", () => {
   assert.doesNotThrow(() => assertQueryUri("plesk://host/site/query/docroot"));
+  assert.doesNotThrow(() => assertQueryUri("github://host/repo/query/list"));
   assert.throws(() => assertQueryUri("plesk://host/site/command/sync"), /command/);
   assert.throws(() => assertQueryUri("https://example/docroot"), /scheme/);
 });

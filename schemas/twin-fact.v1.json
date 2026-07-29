@@ -29,7 +29,8 @@
     },
     "uri": {
       "type": "string",
-      "pattern": "^(plesk|dns)://",
+      "pattern": "^[a-z][a-z0-9+.-]*://",
+      "not": {"pattern": "^(https?|file)://"},
       "description": "Canonical query URI that produced this fact"
     },
     "observed_at": {"type": "string", "format": "date-time"},

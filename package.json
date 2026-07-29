@@ -1,7 +1,7 @@
 {
   "name": "@uri-twin/core",
-  "version": "0.1.0",
-  "private": true,
+  "version": "0.2.0",
+  "private": false,
   "description": "URI-twin fact envelope and validators (observe-only)",
   "type": "module",
   "exports": {

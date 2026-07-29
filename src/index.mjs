@@ -38,7 +38,8 @@ export function buildTwinFact({
 
 export function assertQueryUri(uri) {
   const value = String(uri || "");
-  if (!/^(plesk|dns):\/\//.test(value)) {
+  const scheme = value.match(/^([a-z][a-z0-9+.-]*):\/\//)?.[1];
+  if (!scheme || ["http", "https", "file"].includes(scheme)) {
     throw new Error("twin_uri_scheme_invalid");
   }
   if (/\/command\//.test(value)) {
