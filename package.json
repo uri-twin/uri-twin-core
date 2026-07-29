@@ -6,6 +6,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.mjs",
+    "./capability": "./src/capability.mjs",
     "./schema": "./schemas/twin-fact.v1.json"
   },
   "scripts": {
