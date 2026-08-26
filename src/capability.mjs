@@ -37,6 +37,7 @@ export function defineCapability({
   status = "available",
   risk = "R1",
   requiresCredentials = [],
+  producesCredentials = [],
   providedBy = [],
   requiresCapabilities = [],
   requiresFeatureFlags = [],
@@ -45,6 +46,11 @@ export function defineCapability({
   if (!/^[a-z][a-z0-9.-]{1,95}$/.test(String(id || ""))) throw new Error("capability_id_invalid");
   if (!["query", "command"].includes(effect)) throw new Error("capability_effect_invalid");
   if (!providedBy.length) throw new Error("capability_provider_required");
+  for (const handle of producesCredentials) {
+    if (!/^[a-z][a-z0-9._-]{1,127}$/.test(String(handle || ""))) {
+      throw new Error("capability_produced_credential_handle_invalid");
+    }
+  }
   return {
     id: String(id),
     twin_family: String(twinFamily),
@@ -53,6 +59,7 @@ export function defineCapability({
     status: String(status),
     risk: String(risk),
     requires_credentials: requiresCredentials.map(String),
+    produces_credentials: producesCredentials.map(String),
     requires_capabilities: requiresCapabilities.map(String),
     requires_feature_flags: requiresFeatureFlags.map(String),
     provided_by: providedBy.map((entry) => ({
@@ -119,6 +126,7 @@ const CANONICAL_ENTRY_KEYS = Object.freeze([
   "effect",
   "execution_policy",
   "id",
+  "produces_credentials",
   "provided_by",
   "requires_capabilities",
   "requires_credentials",
@@ -161,6 +169,7 @@ export function canonicalCapabilityEntry(entry) {
     execution_policy: String(entry?.execution_policy || ""),
     requires_capabilities: [...(entry?.requires_capabilities || [])].map(String).sort(),
     requires_credentials: [...(entry?.requires_credentials || [])].map(String).sort(),
+    produces_credentials: [...(entry?.produces_credentials || [])].map(String).sort(),
     requires_feature_flags: [...(entry?.requires_feature_flags || [])].map(String).sort(),
     provided_by: (entry?.provided_by || []).map(provider),
     // Blockers are a set for identity purposes; resolveIntent still reads the
@@ -319,6 +328,7 @@ export function resolveIntent(map, {intent, requires = []}) {
   const index = new Map(map.capabilities.map((entry) => [entry.id, entry]));
   const plan = [];
   const seen = new Set();
+  const producedCredentials = new Set();
 
   const visit = (id, trail) => {
     if (seen.has(id)) return null;
@@ -330,8 +340,13 @@ export function resolveIntent(map, {intent, requires = []}) {
       const gap = visit(dependency, [...trail, id]);
       if (gap) return gap;
     }
-    if (entry.execution_policy !== EXECUTION_POLICY.EXECUTABLE) {
-      const blocker = entry.blockers[0] || {kind: "not_executable", detail: id};
+    const remainingBlockers = (entry.blockers || []).filter((blocker) => (
+      blocker.kind !== "credential_missing" || !producedCredentials.has(String(blocker.detail))
+    ));
+    const executableAfterProvisioning = entry.execution_policy === EXECUTION_POLICY.CREDENTIAL_MISSING
+      && remainingBlockers.length === 0;
+    if (entry.execution_policy !== EXECUTION_POLICY.EXECUTABLE && !executableAfterProvisioning) {
+      const blocker = remainingBlockers[0] || entry.blockers[0] || {kind: "not_executable", detail: id};
       return {...blocker, capability: id, execution_policy: entry.execution_policy};
     }
     seen.add(id);
@@ -342,7 +357,9 @@ export function resolveIntent(map, {intent, requires = []}) {
       uri: (entry.selected_provider || entry.provided_by[0]).uri,
       transport: entry.transport,
       risk: entry.risk,
+      produces_credentials: [...(entry.produces_credentials || [])],
     });
+    for (const handle of entry.produces_credentials || []) producedCredentials.add(String(handle));
     return null;
   };
 
