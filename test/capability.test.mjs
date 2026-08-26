@@ -54,6 +54,66 @@ test("defineCapability rejects a malformed identifier, effect or missing provide
   assert.throws(() => defineCapability({...valid, id: "Demo.A"}), /capability_id_invalid/);
   assert.throws(() => defineCapability({...valid, effect: "mutate"}), /capability_effect_invalid/);
   assert.throws(() => defineCapability({...valid, providedBy: []}), /capability_provider_required/);
+  assert.throws(() => defineCapability({...valid, producesCredentials: ["contains space"]}), /produced_credential_handle_invalid/);
+});
+
+test("resolveIntent can consume a credential produced by an earlier reviewed capability", () => {
+  const credentialBaseline = {
+    twin_family: "demo",
+    version: "2",
+    capabilities: [
+      defineCapability({
+        id: "demo.credential.provision",
+        twinFamily: "demo",
+        effect: "command",
+        transport: "api",
+        requiresCredentials: ["demo-admin-key"],
+        producesCredentials: ["demo-sftp-user"],
+        providedBy: [{connector: "urirun-connector-demo", uri: "demo://host/credential/command/ensure"}],
+      }),
+      defineCapability({
+        id: "demo.publish",
+        twinFamily: "demo",
+        effect: "command",
+        transport: "sftp",
+        requiresCredentials: ["demo-sftp-user"],
+        requiresCapabilities: ["demo.credential.provision"],
+        providedBy: [{connector: "urirun-connector-demo", uri: "demo://host/site/command/publish"}],
+      }),
+    ],
+  };
+  const map = composeMap({baseline: credentialBaseline, credentials: ["demo-admin-key"], instanceId: "panel-1"});
+  const result = resolveIntent(map, {intent: "provision-and-publish", requires: ["demo.publish"]});
+
+  assert.equal(result.resolved, true);
+  assert.deepEqual(result.plan.map((step) => step.capability), ["demo.credential.provision", "demo.publish"]);
+  assert.deepEqual(result.plan[0].produces_credentials, ["demo-sftp-user"]);
+});
+
+test("credential production does not bypass the producer's own missing authority", () => {
+  const credentialBaseline = {
+    twin_family: "demo",
+    version: "2",
+    capabilities: [
+      defineCapability({
+        id: "demo.credential.provision", twinFamily: "demo", effect: "command", transport: "api",
+        requiresCredentials: ["demo-admin-key"], producesCredentials: ["demo-sftp-user"],
+        providedBy: [{connector: "c", uri: "demo://host/credential/command/ensure"}],
+      }),
+      defineCapability({
+        id: "demo.publish", twinFamily: "demo", effect: "command", transport: "sftp",
+        requiresCredentials: ["demo-sftp-user"], requiresCapabilities: ["demo.credential.provision"],
+        providedBy: [{connector: "c", uri: "demo://host/site/command/publish"}],
+      }),
+    ],
+  };
+  const result = resolveIntent(
+    composeMap({baseline: credentialBaseline, credentials: [], instanceId: "panel-1"}),
+    {intent: "provision-and-publish", requires: ["demo.publish"]},
+  );
+  assert.equal(result.resolved, false);
+  assert.equal(result.gap.capability, "demo.credential.provision");
+  assert.equal(result.gap.detail, "demo-admin-key");
 });
 
 test("composeMap marks everything executable when present and credentialed", () => {
